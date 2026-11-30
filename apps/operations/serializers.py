@@ -19,10 +19,17 @@ class UnloadPalletSerializer(serializers.Serializer):
     location = serializers.CharField(max_length=5)
 
 
+class TransferPalletSerializer(serializers.Serializer):
+    pallet_number = serializers.CharField(max_length=50)
+    source_location = serializers.CharField(max_length=5)
+    destination_location = serializers.CharField(max_length=5)
+
+
 class OperationSerializer(serializers.ModelSerializer):
-    pallet_number = serializers.CharField(
-        source="pallet.pallet_number", read_only=True
-    )
+    pallet_number = serializers.SerializerMethodField()
+    barcode = serializers.SerializerMethodField()
+    product_name = serializers.SerializerMethodField()
+    quantity = serializers.SerializerMethodField()
     source_location_code = serializers.CharField(
         source="source_location.code", read_only=True, default=None
     )
@@ -39,6 +46,9 @@ class OperationSerializer(serializers.ModelSerializer):
             "id",
             "operation_type",
             "pallet_number",
+            "barcode",
+            "product_name",
+            "quantity",
             "source_location_code",
             "destination_location_code",
             "performed_by_username",
@@ -47,3 +57,15 @@ class OperationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_pallet_number(self, obj):
+        return obj.pallet_number or obj.pallet.pallet_number
+
+    def get_barcode(self, obj):
+        return obj.barcode or obj.pallet.barcode
+
+    def get_product_name(self, obj):
+        return obj.product_name or obj.pallet.product_name
+
+    def get_quantity(self, obj):
+        return obj.quantity if obj.quantity is not None else obj.pallet.quantity

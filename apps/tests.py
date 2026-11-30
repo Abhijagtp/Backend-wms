@@ -700,3 +700,244 @@ class HealthCheckTests(TestCase):
         data = resp.json()
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["database"], "connected")
+
+
+class PalletLifecycleAndReloadTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        _setup_locations()
+        Shuttle.objects.get_or_create(
+            identifier="SHUTTLE-001",
+            defaults={"status": "IDLE", "battery_percentage": 85},
+        )
+        self.admin = _create_user("life_admin", "Pass1234!", UserRole.ADMIN)
+        self.tech = _create_user("life_tech", "Pass1234!", UserRole.TECHNICIAN)
+        _login(self.client, "life_admin", "Pass1234!")
+
+    def test_load_unload_reload_reuses_same_pallet_record(self):
+        # 1. Initial load into B2
+        r1 = self.client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-LIFE-1",
+                "barcode": "BC-LIFE-1",
+                "product_name": "Laptop",
+                "quantity": 10,
+                "destination_location": "B2",
+            },
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 201)
+        self.assertFalse(r1.json()["data"]["reloaded"])
+
+        # 2. Loading an already IN_STORAGE pallet is rejected
+        r_dup = self.client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-LIFE-1",
+                "barcode": "BC-LIFE-1",
+                "product_name": "Laptop",
+                "quantity": 10,
+                "destination_location": "C2",
+            },
+            format="json",
+        )
+        self.assertEqual(r_dup.status_code, 409)
+
+        # 3. Unload from B2
+        r_unl = self.client.post(
+            "/api/v1/operations/unload/",
+            {"location": "B2"},
+            format="json",
+        )
+        self.assertEqual(r_unl.status_code, 200)
+        self.assertIn("operation_id", r_unl.json()["data"])
+        pallet = Pallet.objects.get(pallet_number="PAL-LIFE-1")
+        self.assertEqual(pallet.status, PalletStatus.UNLOADED)
+        self.assertIsNone(pallet.location)
+        self.assertEqual(pallet.unloaded_by, self.admin)
+        original_id = pallet.id
+
+        # 4. Reload with conflicting barcode is rejected
+        r_bad_bc = self.client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-LIFE-1",
+                "barcode": "BC-DIFFERENT",
+                "product_name": "Monitor",
+                "quantity": 20,
+                "destination_location": "D4",
+            },
+            format="json",
+        )
+        self.assertEqual(r_bad_bc.status_code, 400)
+
+        # 5. Reload with matching barcode into D4 as technician
+        tech_client = APIClient()
+        _login(tech_client, "life_tech", "Pass1234!")
+        r_rel = tech_client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-LIFE-1",
+                "barcode": "BC-LIFE-1",
+                "product_name": "Monitor",
+                "quantity": 25,
+                "destination_location": "D4",
+            },
+            format="json",
+        )
+        self.assertEqual(r_rel.status_code, 201)
+        self.assertTrue(r_rel.json()["data"]["reloaded"])
+
+        # Same Pallet row reused, updated details, 3 operations preserved
+        self.assertEqual(Pallet.objects.filter(pallet_number="PAL-LIFE-1").count(), 1)
+        pallet.refresh_from_db()
+        self.assertEqual(pallet.id, original_id)
+        self.assertEqual(pallet.status, PalletStatus.IN_STORAGE)
+        self.assertEqual(pallet.location.code, "D4")
+        self.assertEqual(pallet.product_name, "Monitor")
+        self.assertEqual(pallet.quantity, 25)
+        self.assertEqual(pallet.loaded_by, self.tech)
+
+        from apps.operations.models import WarehouseOperation
+        ops = list(
+            WarehouseOperation.objects.filter(pallet=pallet).order_by("created_at")
+        )
+        self.assertEqual(len(ops), 3)
+        self.assertEqual(ops[0].operation_type, "LOAD")
+        self.assertEqual(ops[0].product_name, "Laptop")
+        self.assertEqual(ops[0].quantity, 10)
+        self.assertEqual(ops[1].operation_type, "UNLOAD")
+        self.assertEqual(ops[2].operation_type, "LOAD")
+        self.assertEqual(ops[2].product_name, "Monitor")
+        self.assertEqual(ops[2].quantity, 25)
+
+
+class TransferTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        _setup_locations()
+        Shuttle.objects.get_or_create(
+            identifier="SHUTTLE-001",
+            defaults={"status": "IDLE", "battery_percentage": 85},
+        )
+        self.admin = _create_user("tr_admin", "Pass1234!", UserRole.ADMIN)
+        self.auditor = _create_user("tr_auditor", "Pass1234!", UserRole.AUDITOR)
+        _login(self.client, "tr_admin", "Pass1234!")
+        self.client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "barcode": "BC-TR-1",
+                "product_name": "Server",
+                "quantity": 5,
+                "destination_location": "B2",
+            },
+            format="json",
+        )
+        self.client.post(
+            "/api/v1/operations/load/",
+            {
+                "pallet_number": "PAL-TR-2",
+                "barcode": "BC-TR-2",
+                "product_name": "Switch",
+                "quantity": 8,
+                "destination_location": "C3",
+            },
+            format="json",
+        )
+
+    def test_successful_transfer(self):
+        resp = self.client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "B2",
+                "destination_location": "D4",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()["data"]
+        self.assertEqual(data["source_location"], "B2")
+        self.assertEqual(data["destination_location"], "D4")
+        self.assertEqual(data["status"], "IN_STORAGE")
+        self.assertIn("operation_id", data)
+
+        pallet = Pallet.objects.get(pallet_number="PAL-TR-1")
+        self.assertEqual(pallet.location.code, "D4")
+        self.assertEqual(pallet.status, PalletStatus.IN_STORAGE)
+        self.assertFalse(
+            Pallet.objects.filter(location__code="B2", status=PalletStatus.IN_STORAGE).exists()
+        )
+        from apps.operations.models import WarehouseOperation
+        self.assertTrue(
+            WarehouseOperation.objects.filter(
+                pallet=pallet, operation_type="TRANSFER"
+            ).exists()
+        )
+
+    def test_transfer_to_occupied_destination_rejected(self):
+        resp = self.client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "B2",
+                "destination_location": "C3",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(
+            Pallet.objects.get(pallet_number="PAL-TR-1").location.code, "B2"
+        )
+
+    def test_transfer_from_empty_or_wrong_source_rejected(self):
+        resp = self.client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "E5",
+                "destination_location": "D4",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_transfer_same_location_rejected(self):
+        resp = self.client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "B2",
+                "destination_location": "B2",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_transfer_a1_rejected(self):
+        resp = self.client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "B2",
+                "destination_location": "A1",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_auditor_transfer_rejected(self):
+        auditor_client = APIClient()
+        _login(auditor_client, "tr_auditor", "Pass1234!")
+        resp = auditor_client.post(
+            "/api/v1/operations/transfer/",
+            {
+                "pallet_number": "PAL-TR-1",
+                "source_location": "B2",
+                "destination_location": "D4",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 403)

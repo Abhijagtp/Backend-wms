@@ -71,7 +71,7 @@ class LocationPalletView(APIView):
             )
         pallet = Pallet.objects.filter(
             location=location, status="IN_STORAGE"
-        ).select_related("location", "created_by").first()
+        ).select_related("location", "created_by", "loaded_by", "unloaded_by").first()
         if not pallet:
             return success_response(
                 data=None, message="No pallet at this location."

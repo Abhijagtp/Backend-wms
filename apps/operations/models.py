@@ -11,6 +11,7 @@ from django.db import models
 class OperationType(models.TextChoices):
     LOAD = "LOAD", "Load"
     UNLOAD = "UNLOAD", "Unload"
+    TRANSFER = "TRANSFER", "Transfer"
 
 
 class OperationStatus(models.TextChoices):
@@ -27,9 +28,13 @@ class WarehouseOperation(models.Model):
     )
     pallet = models.ForeignKey(
         "inventory.Pallet",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="operations",
     )
+    pallet_number = models.CharField(max_length=50, blank=True, default="", db_index=True)
+    barcode = models.CharField(max_length=100, blank=True, default="")
+    product_name = models.CharField(max_length=255, blank=True, default="")
+    quantity = models.PositiveIntegerField(null=True, blank=True)
     source_location = models.ForeignKey(
         "warehouse.WarehouseLocation",
         on_delete=models.SET_NULL,

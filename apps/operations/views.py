@@ -15,9 +15,10 @@ from .models import WarehouseOperation
 from .serializers import (
     LoadPalletSerializer,
     UnloadPalletSerializer,
+    TransferPalletSerializer,
     OperationSerializer,
 )
-from .services import load_pallet, unload_pallet, OperationError
+from .services import load_pallet, unload_pallet, transfer_pallet, OperationError
 
 
 class LoadPalletView(APIView):
@@ -70,6 +71,33 @@ class UnloadPalletView(APIView):
         return success_response(
             data=result,
             message="Pallet unloaded successfully.",
+        )
+
+
+class TransferPalletView(APIView):
+    permission_classes = [IsTechnicianOrAdmin]
+
+    @extend_schema(tags=["Operations"], request=TransferPalletSerializer)
+    def post(self, request):
+        serializer = TransferPalletSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                "Validation error.", errors=serializer.errors, status_code=400
+            )
+        try:
+            result = transfer_pallet(
+                pallet_number=serializer.validated_data["pallet_number"],
+                source_location_code=serializer.validated_data["source_location"],
+                destination_location_code=serializer.validated_data[
+                    "destination_location"
+                ],
+                user=request.user,
+            )
+        except OperationError as e:
+            return error_response(e.message, status_code=e.status_code)
+        return success_response(
+            data=result,
+            message="Pallet transferred successfully.",
         )
 
 

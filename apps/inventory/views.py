@@ -26,7 +26,9 @@ class PalletListView(ListAPIView):
     ordering = ["-created_at"]
 
     def get_queryset(self):
-        return Pallet.objects.select_related("location", "created_by").all()
+        return Pallet.objects.select_related(
+            "location", "created_by", "loaded_by", "unloaded_by"
+        ).all()
 
 
 class PalletDetailView(APIView):
@@ -36,7 +38,7 @@ class PalletDetailView(APIView):
     def get(self, request, pk):
         try:
             pallet = Pallet.objects.select_related(
-                "location", "created_by"
+                "location", "created_by", "loaded_by", "unloaded_by"
             ).get(pk=pk)
         except (Pallet.DoesNotExist, ValueError):
             return error_response("Pallet not found.", status_code=404)
@@ -50,7 +52,7 @@ class PalletByNumberView(APIView):
     def get(self, request, pallet_number):
         try:
             pallet = Pallet.objects.select_related(
-                "location", "created_by"
+                "location", "created_by", "loaded_by", "unloaded_by"
             ).get(pallet_number=pallet_number)
         except Pallet.DoesNotExist:
             return error_response("Pallet not found.", status_code=404)
@@ -64,7 +66,7 @@ class PalletByBarcodeView(APIView):
     def get(self, request, barcode):
         try:
             pallet = Pallet.objects.select_related(
-                "location", "created_by"
+                "location", "created_by", "loaded_by", "unloaded_by"
             ).get(barcode=barcode)
         except Pallet.DoesNotExist:
             return error_response("Pallet not found.", status_code=404)

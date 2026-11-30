@@ -38,6 +38,20 @@ class Pallet(models.Model):
         null=True,
         related_name="created_pallets",
     )
+    loaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="loaded_pallets",
+    )
+    unloaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="unloaded_pallets",
+    )
     loaded_at = models.DateTimeField(null=True, blank=True)
     unloaded_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -50,6 +64,20 @@ class Pallet(models.Model):
             models.CheckConstraint(
                 check=models.Q(quantity__gt=0),
                 name="pallet_quantity_positive",
+            ),
+            # At most one IN_STORAGE pallet per location
+            models.UniqueConstraint(
+                fields=["location"],
+                condition=models.Q(status="IN_STORAGE"),
+                name="unique_in_storage_pallet_per_location",
+            ),
+            # IN_STORAGE must have location; UNLOADED must have location=NULL
+            models.CheckConstraint(
+                check=(
+                    models.Q(status="IN_STORAGE", location__isnull=False)
+                    | models.Q(status="UNLOADED", location__isnull=True)
+                ),
+                name="pallet_status_location_consistency",
             ),
         ]
 

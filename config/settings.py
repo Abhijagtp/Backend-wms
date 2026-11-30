@@ -102,7 +102,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ---------------------------------------------------------------------------
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
-if DATABASE_URL:
+if DATABASE_URL and os.environ.get("USE_SQLITE") != "1":
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,

@@ -221,8 +221,9 @@ Health check (public):
 ### Stock Operations (`/api/v1/operations/`)
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| POST | `/api/v1/operations/load/` | Admin, Technician | Load pallet from `A1` to storage location |
-| POST | `/api/v1/operations/unload/` | Admin, Technician | Unload pallet from storage location to `A1` |
+| POST | `/api/v1/operations/load/` | Admin, Technician | Load new pallet or reload `UNLOADED` pallet from `A1` to storage location |
+| POST | `/api/v1/operations/unload/` | Admin, Technician | Unload pallet from storage location to `A1` (preserves Pallet record) |
+| POST | `/api/v1/operations/transfer/` | Admin, Technician | Direct atomic transfer of `IN_STORAGE` pallet between storage locations |
 | GET | `/api/v1/operations/` | Authenticated | Operation history (filter: `operation_type`, `performed_by__username`, `source_location__code`, `destination_location__code`) |
 | GET | `/api/v1/operations/{id}/` | Authenticated | Operation detail by UUID |
 
