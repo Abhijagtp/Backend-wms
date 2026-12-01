@@ -10,6 +10,12 @@ A production-grade REST API for managing a 5×5 automated shuttle warehouse, bui
 | **Auditor** | `shubham` | `shubham@112` | Read-only access (warehouse map, inventory, operations history, analytics) |
 | **Technician** | `abhi` | `abhi@112` | Warehouse operations (load, unload, transfer, inventory, live status) |
 
+## Documentation
+
+- [System Design & Engineering Decisions (`DESIGN.md`)](DESIGN.md)
+- [AI-Assisted Development & Ownership (`AI_USAGE.md`)](AI_USAGE.md)
+- Interactive OpenAPI / Swagger UI: `/api/docs/`
+
 ---
 
 ## 1. Project Overview
