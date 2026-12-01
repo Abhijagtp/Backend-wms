@@ -2,6 +2,14 @@
 
 A production-grade REST API for managing a 5×5 automated shuttle warehouse, built with Django, Django REST Framework, SimpleJWT, and drf-spectacular.
 
+## Login Credentials
+
+| Role | Username | Password | Access Level |
+|---|---|---|---|
+| **Admin** | `admin` | `admin` | Full access (warehouse operations, inventory, analytics, user management) |
+| **Auditor** | `shubham` | `shubham@112` | Read-only access (warehouse map, inventory, operations history, analytics) |
+| **Technician** | `abhi` | `abhi@112` | Warehouse operations (load, unload, transfer, inventory, live status) |
+
 ---
 
 ## 1. Project Overview
